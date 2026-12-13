@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OI 儀表板｜加密永續合約未平倉掃描（教育用途）</title>
+<meta name="description" content="以 OKX 公開資料掃描 USDT 永續合約的未平倉量、資金費率、多空比與主動買賣流，附透明 0–10 評分。僅供分析與教育，非投資建議。">
+<style>
+:root{
+  --bg:#0a0e14; --panel:#11161f; --panel2:#161d29; --line:#232d3d;
+  --text:#e6edf3; --muted:#8b98a9; --accent:#f0b90b; --up:#16c784; --down:#ea3943;
+  --warn:#ff8a00; --info:#4cc2ff; --radius:10px;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;
+  font-size:15px;line-height:1.55}
+a{color:var(--info)}
+.wrap{max-width:1180px;margin:0 auto;padding:14px 12px 48px}
+header.top{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between;padding:6px 2px 10px}
+h1{font-size:24px;margin:0;letter-spacing:.02em}
+h1 .sub{display:block;font-size:13px;color:var(--muted);font-weight:400;margin-top:2px}
+h2{font-size:18px;margin:26px 0 10px}
+h3{font-size:15px;margin:18px 0 8px;color:var(--accent)}
+.updated{font-family:var(--mono);font-size:12.5px;color:var(--muted);text-align:right}
+.disclaimer{background:#2a1a05;border:1px solid #6b4a08;border-left:4px solid var(--warn);
+  border-radius:var(--radius);padding:12px 14px;font-size:13.5px;margin:8px 0 14px}
+.disclaimer strong{color:#ffb84d}
+.disclaimer ul{margin:6px 0 0;padding-left:20px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);
+  border:1px solid var(--line);border-radius:var(--radius);padding:10px}
+.controls label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+input,select,button{background:var(--panel2);color:var(--text);border:1px solid var(--line);
+  border-radius:8px;padding:8px 10px;font-size:14px;font-family:inherit}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--info);outline-offset:1px}
+button{cursor:pointer}
+button.primary{background:var(--accent);color:#141414;border-color:var(--accent);font-weight:700}
+button:disabled{opacity:.55;cursor:wait}
+.controls .spacer{flex:1}
+.status{font-size:13px;color:var(--muted);margin:10px 2px;min-height:20px}
+.status .err{color:var(--down)}
+.status .stale{color:var(--warn);font-weight:700}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
+table{border-collapse:collapse;width:100%;min-width:1020px;font-size:13.5px}
+th,td{padding:9px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:12.5px;background:var(--panel2);position:sticky;top:0;z-index:2}
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:var(--text)}
+td.sym,th.sym{text-align:left;position:sticky;left:0;background:var(--panel);z-index:1}
+th.sym{background:var(--panel2);z-index:3}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:#182130}
+tbody tr:hover td.sym{background:#182130}
+tbody tr.selected td{background:#1c2739}
+tbody tr.selected td.sym{background:#1c2739}
+.num{font-family:var(--mono)}
+.up{color:var(--up)} .down{color:var(--down)} .muted{color:var(--muted)}
+.symname{font-weight:700;font-size:14.5px}
+.rank{color:var(--muted);font-family:var(--mono);margin-right:6px}
+.badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line)}
+.badge.long{color:var(--up);border-color:#14532d;background:#0b2a1a}
+.badge.short{color:var(--down);border-color:#5b1a1e;background:#2a0e10}
+.badge.neutral{color:var(--muted)}
+.score{font-family:var(--mono);font-weight:800;font-size:16px}
+.zone{font-size:11.5px;display:block;color:var(--muted)}
+.zone.hot{color:var(--warn);font-weight:700}
+.zone.mid{color:var(--info)}
+.flags{text-align:left;white-space:normal;min-width:130px}
+.flag{display:inline-block;background:#2a1a05;color:#ffb84d;border:1px solid #6b4a08;
+  border-radius:6px;padding:0 6px;margin:1px 2px 1px 0;font-size:11.5px;font-weight:600}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-top:16px}
+.hidden{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px}
+.stat .k{font-size:12px;color:var(--muted)}
+.stat .v{font-family:var(--mono);font-size:16px;font-weight:700;margin-top:2px;word-break:break-all}
+.bar-row{display:grid;grid-template-columns:128px 1fr 86px;gap:10px;align-items:center;margin:8px 0;font-size:13px}
+.bar-track{background:#0d1219;border:1px solid var(--line);border-radius:6px;height:16px;overflow:hidden}
+.bar-fill{height:100%;background:var(--info)}
+.bar-fill.neg{background:var(--down)}
+.bar-fill.penalty{background:var(--warn)}
+.bar-val{font-family:var(--mono);text-align:right}
+.charts{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:820px){.charts{grid-template-columns:1fr 1fr}}
+.chartbox{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px}
+.chartbox h4{margin:0 0 8px;font-size:13.5px;color:var(--muted);font-weight:600}
+canvas.chart{width:100%;height:220px;display:block}
+.calc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.calc-grid label{display:block;font-size:13px;color:var(--muted)}
+.calc-grid input{width:100%;margin-top:4px;font-family:var(--mono)}
+.calc-out{margin-top:14px}
+.warnbox{background:#2a0e10;border:1px solid #5b1a1e;border-left:4px solid var(--down);
+  border-radius:8px;padding:10px 12px;margin-top:12px;font-size:13.5px}
+.okbox{background:#0b2a1a;border:1px solid #14532d;border-left:4px solid var(--up);
+  border-radius:8px;padding:10px 12px;margin-top:12px;font-size:13.5px}
+.small{font-size:12.5px;color:var(--muted)}
+ul.reasons{margin:6px 0;padding-left:20px}
+code{font-family:var(--mono);background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:12.5px}
+footer{margin-top:34px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--line);padding-top:14px}
+@media(max-width:640px){
+  h1{font-size:20px}
+  .updated{text-align:left}
+  .bar-row{grid-template-columns:104px 1fr 74px}
+  .controls label{flex:1 1 42%}
+  .controls input[type=search]{flex:1 1 100%}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <h1>OI 儀表板<span class="sub">加密永續合約未平倉量（Open Interest）掃描 · OKX 公開資料 · 前 40 大 USDT 永續</span></h1>
+  <div class="updated" id="updatedAt">尚未載入</div>
+</header>
+
+<div class="disclaimer" role="note">
+  <strong>⚠ 風險聲明（請先讀）</strong>
+  <ul>
+    <li>本頁僅供<strong>分析與教育</strong>，<strong>不是投資建議</strong>，不保證任何獲利，也不提供自動交易、不需要也不會要求 API 金鑰。</li>
+    <li>評分 4–6 分只代表「趨勢訊號成形」這一種統計描述，<strong>不代表安全</strong>；任何分數都可能在幾分鐘內反轉。</li>
+    <li>永續合約有<strong>槓桿與強制平倉（爆倉）</strong>風險：槓桿越高，價格只要小幅反向就可能被強平並損失全部保證金。</li>
+    <li>資金費率、多空比、主動買賣流都是落後或可被大戶影響的指標，不能單獨作為進出場依據。</li>
+  </ul>
+</div>
+
+<div class="controls">
+  <input type="search" id="search" placeholder="搜尋幣種（例如 BTC）" aria-label="搜尋幣種">
+  <label>方向
+    <select id="dirFilter">
+      <option value="all">全部</option>
+      <option value="long">偏多</option>
+      <option value="short">偏空</option>
+      <option value="neutral">中性</option>
+      <option value="hot">只看過熱警示</option>
+    </select>
+  </label>
+  <label>排序
+    <select id="sortSel">
+      <option value="score">評分（高→低）</option>
+      <option value="rank">成交量排名</option>
+      <option value="change24">24h 漲跌（絕對值）</option>
+      <option value="oiUsd">OI 金額</option>
+      <option value="oi4">OI 4h 變化（絕對值）</option>
+      <option value="funding">資金費率（絕對值）</option>
+      <option value="quoteVol">24h 成交額</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="autoRefresh" checked> 每 120 秒自動更新</label>
+  <span class="spacer"></span>
+  <button class="primary" id="refreshBtn" type="button">重新整理</button>
+</div>
+
+<p class="status" id="status">載入中…</p>
+
+<div class="tablewrap">
+<table aria-label="永續合約掃描列表">
+  <thead><tr>
+    <th class="sym sortable" data-sort="rank">幣種（成交量排名）</th>
+    <th class="sortable" data-sort="price">價格 (USDT)</th>
+    <th class="sortable" data-sort="change24">24h 漲跌</th>
+    <th class="sortable" data-sort="oiUsd">OI（USD）</th>
+    <th class="sortable" data-sort="oi4">OI 變化 4h</th>
+    <th>OI 變化 24h</th>
+    <th class="sortable" data-sort="funding">資金費率</th>
+    <th>多空帳戶比</th>
+    <th>方向偏向</th>
+    <th class="sortable" data-sort="score">評分 / 10</th>
+    <th style="text-align:left">警示</th>
+  </tr></thead>
+  <tbody id="tbody"><tr><td colspan="11" class="muted" style="text-align:center;padding:28px">載入中，正在向 OKX 取得即時資料…</td></tr></tbody>
+</table>
+</div>
+<p class="small">點任一列看該幣詳情（評分拆解、價格與 OI 圖、ATR 參考價位）。「資料暫缺」代表該項公開資料這次抓取失敗或統計檔尚無此幣，不代表數值為 0。</p>
+
+<section class="panel hidden" id="detail" aria-live="polite"></section>
+
+<section class="panel" id="calculator">
+  <h2 style="margin-top:0">倉位大小計算機（教育用途）</h2>
+  <p class="small">用「帳戶 × 風險% ÷ 進場到停損的距離」估算數量。結果<strong>未含手續費、滑價與資金費率</strong>，實際虧損可能更大；這不是下單建議。</p>
+  <div class="calc-grid">
+    <label>帳戶資金 (USDT)<input type="number" id="calcAccount" value="1000" min="0" step="any"></label>
+    <label>單筆風險 %<input type="number" id="calcRisk" value="1" min="0" step="any"></label>
+    <label>進場價 (USDT)<input type="number" id="calcEntry" placeholder="例如 100" min="0" step="any"></label>
+    <label>停損價 (USDT)<input type="number" id="calcStop" placeholder="例如 95" min="0" step="any"></label>
+    <label>槓桿（倍）<input type="number" id="calcLev" value="5" min="1" step="any"></label>
+  </div>
+  <div class="calc-out" id="calcOut"><p class="small">輸入進場價與停損價後自動計算。</p></div>
+</section>
+
+<section class="panel" id="scoring">
+  <h2 style="margin-top:0">評分方式（完全透明）</h2>
+  <p>每幣先算四個分項與一個扣分，方向由帶正負號的訊號決定（正＝偏多、負＝偏空）：</p>
+  <ul>
+    <li><strong>趨勢動能 0–3</strong>：<code>min(3, |24h 漲跌%| ÷ 5)</code>，方向跟隨 24h 漲跌。漲跌 15% 以上拿滿 3 分。</li>
+    <li><strong>OI 配合度 0–3</strong>：看近 4 小時「價格 × OI」四象限——價漲 OI 增＝新多進場（強，係數 1.0）、價跌 OI 增＝新空進場（強，係數 1.0）、價漲 OI 減＝空頭回補（弱，係數 0.45）、價跌 OI 減＝多頭退場（弱，係數 0.45）。分數 <code>min(3, |OI 4h 變化%| ÷ 3) × 象限係數</code>，方向跟隨 4h 價格。</li>
+    <li><strong>主動買賣流（Taker）0–2</strong>：近 4 小時主動買 / 主動賣比值 <code>r</code>，分數 <code>min(2, |log₂ r| × 2)</code>，買多偏多、賣多偏空。</li>
+    <li><strong>活躍度 0–1</strong>：24h 成交額在前 40 名中以 log 尺度正規化，量越大越接近 1（不帶方向）。</li>
+    <li><strong>擁擠扣分 0 至 −2</strong>：方向偏多但資金費率已高於 +0.03%/8h、或多空帳戶比高於 2（偏空則對稱看負費率與低多空比），代表同方向的人太多、容易被反向清算，依極端程度各扣最多 1 分，合計最多扣 2 分。</li>
+  </ul>
+  <p><code>淨訊號 = |趨勢± + OI± + Taker±|</code>（訊號互相矛盾時會互相抵銷）；
+     <code>總分 = clamp((淨訊號 + 活躍度 − 擁擠扣分) ÷ 9 × 10, 0, 10)</code>，四捨五入到小數 1 位。</p>
+  <p>區間標籤：<strong>&lt; 4 訊號弱</strong>、<strong>4–6 趨勢成形</strong>、<strong>&gt; 6 過熱、追高／追空風險高</strong>。
+     再次提醒：4–6 分<strong>不代表安全</strong>，分數只是把上述公開指標壓成一個數字，方便掃描比較。</p>
+  <h3>過熱警示條件</h3>
+  <ul>
+    <li>評分 &gt; 6</li>
+    <li>|24h 漲跌| &gt; 15%</li>
+    <li>|資金費率| ≥ 0.10% / 8h（極端）</li>
+    <li>多空帳戶比 ≥ 3.5 或 ≤ 0.40（極端）</li>
+    <li>|OI 4h 變化| ≥ 10%（槓桿快速堆積或撤離）</li>
+  </ul>
+  <h3>資料來源與更新</h3>
+  <ul>
+    <li>價格、24h 漲跌、成交額、即時 OI、資金費率、K 線：瀏覽器直接向 OKX 公開 API 取得（免金鑰）。</li>
+    <li>OI 歷史、多空帳戶比、主動買賣流：OKX rubik 統計端點不支援瀏覽器跨域（無 CORS），改由 GitHub Actions 每 30 分鐘抓取寫入 <code>data/stats.json</code>，頁面會標示該檔的抓取時間；過舊會標示「可能過期」。</li>
+    <li>掃描範圍：USDT 永續合約依 24h 成交額（<code>volCcy24h × 最新價</code> 近似）取前 40 名。</li>
+  </ul>
+</section>
+
+<footer>
+  <p>本頁為個人學習專案，資料來自 OKX 公開 API，可能延遲或出錯，請以交易所畫面為準。
+     加密衍生品風險極高，可能損失全部本金；請勿投入無法承受損失的資金。本頁不構成投資、稅務或法律建議。</p>
+</footer>
+</div>
+<script>
+"use strict";
+const OKX = "https://www.okx.com";
+const TOP_N = 40;
+const $ = (id) => document.getElementById(id);
+const state = { coins: [], stats: null, statsError: null, sortKey: "score", sortDir: -1,
+                selected: null, loading: false, lastLoad: null, autoTimer: null };
+
+/* ---------- formatting helpers ---------- */
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+function fmtPrice(p){
+  if(!isNum(p)) return "資料暫缺";
+  const d = p >= 1000 ? 2 : p >= 10 ? 3 : p >= 1 ? 4 : p >= 0.01 ? 5 : 8;
+  return p.toLocaleString("en-US",{minimumFractionDigits:d, maximumFractionDigits:d});
+}
+function fmtUsd(v){
+  if(!isNum(v)) return "資料暫缺";
+  const a = Math.abs(v);
+  if(a >= 1e9) return "$" + (v/1e9).toFixed(2) + "B";
+  if(a >= 1e6) return "$" + (v/1e6).toFixed(1) + "M";
+  if(a >= 1e3) return "$" + (v/1e3).toFixed(1) + "K";
+  return "$" + v.toFixed(0);
+}
+function fmtPct(v, digits){
+  if(!isNum(v)) return "資料暫缺";
+  const d = digits === undefined ? 2 : digits;
+  return (v > 0 ? "+" : "") + v.toFixed(d) + "%";
+}
+function pctClass(v){ return !isNum(v) ? "muted" : v > 0 ? "up" : v < 0 ? "down" : "muted"; }
+function esc(s){ return String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------- network ---------- */
+async function fetchJson(url, timeoutMs){
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 15000);
+  try{
+    const resp = await fetch(url, { signal: ctrl.signal, headers: { "Accept": "application/json" } });
+    if(!resp.ok) throw new Error("HTTP " + resp.status);
+    return await resp.json();
+  } finally { clearTimeout(timer); }
+}
+async function okxData(path){
+  const payload = await fetchJson(OKX + path);
+  if(String(payload.code) !== "0") throw new Error("OKX code " + payload.code + " " + (payload.msg || ""));
+  return payload.data || [];
+}
+
+/* ---------- scoring (mirrors the 評分方式 section) ---------- */
+function oiChangePct(hist, hoursAgo){
+  if(!Array.isArray(hist) || hist.length < 2) return null;
+  const last = hist[hist.length - 1];
+  const targetTs = last[0] - hoursAgo * 3600 * 1000;
+  let base = null;
+  for(const pt of hist){ if(pt[0] <= targetTs) base = pt; else break; }
+  if(!base || !isNum(base[1]) || base[1] === 0) return null;
+  return (last[1] - base[1]) / base[1] * 100;
+}
+function quadrant(price4, oi4){
+  if(!isNum(price4) || !isNum(oi4) || price4 === 0 || oi4 === 0)
+    return { label: "資料不足，無法判讀四象限", quality: 0, sign: 0 };
+  if(price4 > 0 && oi4 > 0) return { label: "價漲 OI 增＝新多進場", quality: 1.0, sign: 1 };
+  if(price4 > 0 && oi4 < 0) return { label: "價漲 OI 減＝空頭回補（漲勢較不扎實）", quality: 0.45, sign: 1 };
+  if(price4 < 0 && oi4 > 0) return { label: "價跌 OI 增＝新空進場", quality: 1.0, sign: -1 };
+  return { label: "價跌 OI 減＝多頭退場（跌勢較不扎實）", quality: 0.45, sign: -1 };
+}
+function scoreCoin(c, volMinLog, volMaxLog){
+  const trendMag = isNum(c.change24) ? Math.min(3, Math.abs(c.change24) / 5) : 0;
+  const trendSigned = trendMag * (isNum(c.change24) ? Math.sign(c.change24) : 0);
+
+  const quad = quadrant(c.priceChange4h, c.oiChange4h);
+  const oiMag = isNum(c.oiChange4h) ? Math.min(3, Math.abs(c.oiChange4h) / 3) * quad.quality : 0;
+  const oiSigned = oiMag * quad.sign;
+
+  let takerMag = 0, takerSigned = 0;
+  if(isNum(c.takerRatio) && c.takerRatio > 0){
+    const l = Math.log2(c.takerRatio);
+    takerMag = Math.min(2, Math.abs(l) * 2);
+    takerSigned = takerMag * Math.sign(l);
+  }
+
+  let activity = 0;
+  if(isNum(c.quoteVol) && c.quoteVol > 0 && volMaxLog > volMinLog)
+    activity = clamp((Math.log10(c.quoteVol) - volMinLog) / (volMaxLog - volMinLog), 0, 1);
+
+  const signedSum = trendSigned + oiSigned + takerSigned;
+  const direction = signedSum > 0.5 ? "long" : signedSum < -0.5 ? "short" : "neutral";
+
+  // Crowding penalty: funding + LS extremes against (i.e. crowded on) the direction.
+  let penaltyFunding = 0, penaltyLs = 0;
+  const fundingPct = isNum(c.funding) ? c.funding * 100 : null; // % per 8h
+  if(direction === "long"){
+    if(isNum(fundingPct) && fundingPct > 0.03) penaltyFunding = Math.min(1, (fundingPct - 0.03) / 0.07);
+    if(isNum(c.lsRatio) && c.lsRatio > 2) penaltyLs = Math.min(1, (c.lsRatio - 2) / 2);
+  } else if(direction === "short"){
+    if(isNum(fundingPct) && fundingPct < -0.03) penaltyFunding = Math.min(1, (-fundingPct - 0.03) / 0.07);
+    if(isNum(c.lsRatio) && c.lsRatio < 0.67) penaltyLs = Math.min(1, (0.67 - c.lsRatio) / 0.37);
+  }
+  const penalty = Math.min(2, penaltyFunding + penaltyLs);
+
+  const net = Math.abs(signedSum);
+  const score = Math.round(clamp((net + activity - penalty) / 9 * 10, 0, 10) * 10) / 10;
+  const zone = score > 6 ? "過熱，追價風險高" : score >= 4 ? "趨勢成形" : "訊號弱";
+
+  const flags = [];
+  if(score > 6) flags.push("評分>6 過熱");
+  if(isNum(c.change24) && Math.abs(c.change24) > 15) flags.push("24h 波動>15%");
+  if(isNum(fundingPct) && Math.abs(fundingPct) >= 0.10) flags.push("資金費率極端");
+  if(isNum(c.lsRatio) && (c.lsRatio >= 3.5 || c.lsRatio <= 0.40)) flags.push("多空比極端");
+  if(isNum(c.oiChange4h) && Math.abs(c.oiChange4h) >= 10) flags.push("OI 4h 變化≥10%");
+
+  return { trendMag, trendSigned, oiMag, oiSigned, takerMag, takerSigned, activity,
+           penalty, penaltyFunding, penaltyLs, signedSum, net, direction, score, zone,
+           flags, quadLabel: quad.label };
+}
+
+/* ---------- data loading ---------- */
+async function loadStats(){
+  try{
+    const data = await fetchJson("data/stats.json?t=" + Date.now(), 10000);
+    state.stats = data; state.statsError = null;
+  }catch(err){
+    state.stats = null; state.statsError = err;
+  }
+}
+async function loadAll(){
+  if(state.loading) return;
+  state.loading = true;
+  const btn = $("refreshBtn"); btn.disabled = true; btn.textContent = "載入中…";
+  $("status").textContent = "正在取得 OKX 即時資料（價格、OI、資金費率、4h 價格變化）…";
+  try{
+    const [tickers, oiRows] = await Promise.all([
+      okxData("/api/v5/market/tickers?instType=SWAP"),
+      okxData("/api/v5/public/open-interest?instType=SWAP").catch(() => []),
+      loadStats()
+    ]);
+    const oiByInst = {};
+    for(const r of oiRows){ if(r.instId) oiByInst[r.instId] = parseFloat(r.oiUsd); }
+
+    let coins = tickers
+      .filter((t) => t.instId && t.instId.endsWith("-USDT-SWAP"))
+      .map((t) => {
+        const last = parseFloat(t.last), open24 = parseFloat(t.open24h);
+        return {
+          instId: t.instId, ccy: t.instId.split("-")[0], price: last,
+          change24: (isNum(last) && isNum(open24) && open24 !== 0) ? (last - open24) / open24 * 100 : null,
+          quoteVol: parseFloat(t.volCcy24h) * last,
+          oiUsd: isNum(oiByInst[t.instId]) ? oiByInst[t.instId] : null,
+          funding: null, priceChange4h: null,
+          oiChange4h: null, oiChange24h: null, lsRatio: null, takerRatio: null,
+          oiHist: [], hasStats: false
+        };
+      })
+      .filter((c) => isNum(c.quoteVol))
+      .sort((a, b) => b.quoteVol - a.quoteVol)
+      .slice(0, TOP_N);
+    coins.forEach((c, i) => { c.rank = i + 1; });
+
+    // Merge rubik stats (OI history / LS / taker) from data/stats.json.
+    const statsCoins = (state.stats && state.stats.coins) || {};
+    for(const c of coins){
+      const s = statsCoins[c.ccy];
+      if(s){
+        c.hasStats = true;
+        c.oiHist = Array.isArray(s.oi_hist) ? s.oi_hist : [];
+        c.oiChange4h = oiChangePct(c.oiHist, 4);
+        c.oiChange24h = oiChangePct(c.oiHist, 24);
+        c.lsRatio = isNum(s.ls_ratio) ? s.ls_ratio : null;
+        c.takerRatio = isNum(s.taker_ratio) ? s.taker_ratio : null;
+        c.takerBuy = isNum(s.taker_buy) ? s.taker_buy : null;
+        c.takerSell = isNum(s.taker_sell) ? s.taker_sell : null;
+        if(!isNum(c.oiUsd) && c.oiHist.length) c.oiUsd = c.oiHist[c.oiHist.length - 1][1];
+      }
+    }
+
+    // Funding rate + 4h price change per coin, small batches with delay.
+    let fundingOk = 0, candleOk = 0;
+    const BATCH = 8;
+    for(let i = 0; i < coins.length; i += BATCH){
+      const batch = coins.slice(i, i + BATCH);
+      await Promise.all(batch.flatMap((c) => [
+        okxData("/api/v5/public/funding-rate?instId=" + encodeURIComponent(c.instId))
+          .then((d) => { if(d[0]){ c.funding = parseFloat(d[0].fundingRate); fundingOk++; } })
+          .catch(() => { c.funding = null; }),
+        okxData("/api/v5/market/candles?instId=" + encodeURIComponent(c.instId) + "&bar=1H&limit=6")
+          .then((d) => {
+            // rows newest first: [ts,open,high,low,close,...]
+            if(d.length >= 5){
+              const nowClose = parseFloat(d[0][4]);
+              const baseClose = parseFloat(d[4][4]); // close 4 hours ago
+              if(isNum(nowClose) && isNum(baseClose) && baseClose !== 0){
+                c.priceChange4h = (nowClose - baseClose) / baseClose * 100; candleOk++;
+              }
+            }
+          })
+          .catch(() => { c.priceChange4h = null; })
+      ]));
+      if(i + BATCH < coins.length) await sleep(300);
+    }
+
+    const logs = coins.map((c) => Math.log10(Math.max(c.quoteVol, 1)));
+    const volMinLog = Math.min.apply(null, logs), volMaxLog = Math.max.apply(null, logs);
+    for(const c of coins) c.s = scoreCoin(c, volMinLog, volMaxLog);
+
+    state.coins = coins;
+    state.lastLoad = new Date();
+    renderStatus(fundingOk, candleOk);
+    renderTable();
+    if(state.selected){
+      const again = coins.find((c) => c.ccy === state.selected);
+      if(again) renderDetail(again, false);
+    }
+  }catch(err){
+    $("status").innerHTML = '<span class="err">載入失敗：' + esc(err.message || err) +
+      '。可能是網路或 OKX API 暫時無法連線，請稍後按「重新整理」。</span>';
+    if(!state.coins.length)
+      $("tbody").innerHTML = '<tr><td colspan="11" class="muted" style="text-align:center;padding:28px">目前沒有資料。</td></tr>';
+  }finally{
+    state.loading = false;
+    btn.disabled = false; btn.textContent = "重新整理";
+    scheduleAuto();
+  }
+}
+function renderStatus(fundingOk, candleOk){
+  const parts = [];
+  parts.push("即時資料更新於 " + state.lastLoad.toLocaleString("zh-TW", { hour12: false }));
+  if(fundingOk < state.coins.length) parts.push("資金費率成功 " + fundingOk + "/" + state.coins.length + "（其餘顯示資料暫缺）");
+  if(candleOk < state.coins.length) parts.push("4h 價格變化成功 " + candleOk + "/" + state.coins.length);
+  if(state.stats && state.stats.fetched_at){
+    const t = new Date(state.stats.fetched_at);
+    const ageH = (Date.now() - t.getTime()) / 3600000;
+    let label = "OI 歷史/多空比/Taker 統計抓取於 " + t.toLocaleString("zh-TW", { hour12: false });
+    if(ageH > 2) label += ' <span class="stale">（已超過 2 小時，可能過期）</span>';
+    parts.push(label);
+  } else {
+    parts.push('<span class="stale">統計檔 data/stats.json 讀取失敗，OI 變化/多空比/Taker 顯示資料暫缺。</span>');
+  }
+  $("status").innerHTML = parts.join(" · ");
+  $("updatedAt").textContent = "更新 " + state.lastLoad.toLocaleTimeString("zh-TW", { hour12: false });
+}
+function scheduleAuto(){
+  if(state.autoTimer) clearTimeout(state.autoTimer);
+  if($("autoRefresh").checked)
+    state.autoTimer = setTimeout(loadAll, 120000);
+}
+
+/* ---------- scanner table ---------- */
+const DIR_LABEL = { long: "偏多", short: "偏空", neutral: "中性" };
+function sortValue(c, key){
+  switch(key){
+    case "rank": return c.rank;
+    case "price": return isNum(c.price) ? c.price : -Infinity;
+    case "change24": return isNum(c.change24) ? Math.abs(c.change24) : -Infinity;
+    case "oiUsd": return isNum(c.oiUsd) ? c.oiUsd : -Infinity;
+    case "oi4": return isNum(c.oiChange4h) ? Math.abs(c.oiChange4h) : -Infinity;
+    case "funding": return isNum(c.funding) ? Math.abs(c.funding) : -Infinity;
+    case "quoteVol": return c.quoteVol;
+    default: return c.s.score;
+  }
+}
+function renderTable(){
+  const q = $("search").value.trim().toUpperCase();
+  const dir = $("dirFilter").value;
+  let rows = state.coins.filter((c) => {
+    if(q && c.ccy.indexOf(q) === -1) return false;
+    if(dir === "hot") return c.s.flags.length > 0;
+    if(dir !== "all") return c.s.direction === dir;
+    return true;
+  });
+  const key = state.sortKey, dirSign = state.sortDir;
+  rows.sort((a, b) => (sortValue(a, key) - sortValue(b, key)) * dirSign);
+
+  if(!rows.length){
+    $("tbody").innerHTML = '<tr><td colspan="11" class="muted" style="text-align:center;padding:28px">沒有符合條件的幣種。</td></tr>';
+    return;
+  }
+  $("tbody").innerHTML = rows.map((c) => {
+    const s = c.s;
+    const fundingPct = isNum(c.funding) ? c.funding * 100 : null;
+    const zoneCls = s.score > 6 ? "zone hot" : s.score >= 4 ? "zone mid" : "zone";
+    const flags = s.flags.length
+      ? s.flags.map((f) => '<span class="flag">' + esc(f) + "</span>").join("")
+      : '<span class="muted">—</span>';
+    return '<tr data-ccy="' + esc(c.ccy) + '"' + (state.selected === c.ccy ? ' class="selected"' : "") + ' tabindex="0" title="點看詳情">' +
+      '<td class="sym"><span class="rank">#' + c.rank + '</span><span class="symname">' + esc(c.ccy) + '</span> <span class="muted">USDT 永續</span></td>' +
+      '<td class="num">' + fmtPrice(c.price) + "</td>" +
+      '<td class="num ' + pctClass(c.change24) + '">' + fmtPct(c.change24) + "</td>" +
+      '<td class="num">' + fmtUsd(c.oiUsd) + "</td>" +
+      '<td class="num ' + pctClass(c.oiChange4h) + '">' + fmtPct(c.oiChange4h) + "</td>" +
+      '<td class="num ' + pctClass(c.oiChange24h) + '">' + fmtPct(c.oiChange24h) + "</td>" +
+      '<td class="num ' + pctClass(fundingPct) + '">' + (isNum(fundingPct) ? fmtPct(fundingPct, 4) : "資料暫缺") + "</td>" +
+      '<td class="num">' + (isNum(c.lsRatio) ? c.lsRatio.toFixed(2) : "資料暫缺") + "</td>" +
+      '<td><span class="badge ' + s.direction + '">' + DIR_LABEL[s.direction] + "</span></td>" +
+      '<td><span class="score">' + s.score.toFixed(1) + '</span><span class="' + zoneCls + '">' + esc(s.zone) + "</span></td>" +
+      '<td class="flags">' + flags + "</td></tr>";
+  }).join("");
+
+  document.querySelectorAll("#tbody tr[data-ccy]").forEach((tr) => {
+    const open = () => {
+      const coin = state.coins.find((c) => c.ccy === tr.dataset.ccy);
+      if(coin){ state.selected = coin.ccy; renderTable(); renderDetail(coin, true); }
+    };
+    tr.addEventListener("click", open);
+    tr.addEventListener("keydown", (e) => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); open(); } });
+  });
+}
+
+/* ---------- detail panel ---------- */
+function barRow(label, mag, max, signed, isPenalty){
+  const pct = clamp(mag / max * 100, 0, 100);
+  const cls = isPenalty ? "bar-fill penalty" : signed < 0 ? "bar-fill neg" : "bar-fill";
+  const signTxt = isPenalty ? "−" + mag.toFixed(2)
+    : (signed > 0 ? "+" : signed < 0 ? "−" : "") + mag.toFixed(2);
+  return '<div class="bar-row"><span>' + esc(label) + '</span>' +
+    '<span class="bar-track"><span class="' + cls + '" style="display:block;width:' + pct.toFixed(1) + '%"></span></span>' +
+    '<span class="bar-val">' + signTxt + " / " + max + "</span></div>";
+}
+function reasonsFor(c){
+  const s = c.s, out = [];
+  const fundingPct = isNum(c.funding) ? c.funding * 100 : null;
+  out.push("方向判讀：" + DIR_LABEL[s.direction] + "（帶號訊號合計 " +
+    (s.signedSum >= 0 ? "+" : "") + s.signedSum.toFixed(2) + "；絕對值 ≤0.5 視為中性）。");
+  if(isNum(c.change24))
+    out.push("24h 漲跌 " + fmtPct(c.change24) + "，趨勢動能 " + s.trendMag.toFixed(2) + "/3。" +
+      (Math.abs(c.change24) > 15 ? "波動已超過 15%，追價容易買在情緒高點。" : ""));
+  if(isNum(c.priceChange4h) && isNum(c.oiChange4h))
+    out.push("近 4h 價格 " + fmtPct(c.priceChange4h) + "、OI " + fmtPct(c.oiChange4h) + " → " + s.quadLabel +
+      "，OI 配合度 " + s.oiMag.toFixed(2) + "/3。");
+  else
+    out.push("近 4h 價格或 OI 變化資料暫缺，OI 配合度以 0 分計（分數可能被低估）。");
+  if(isNum(c.takerRatio))
+    out.push("近 4h 主動買/賣比 " + c.takerRatio.toFixed(2) +
+      (c.takerRatio > 1 ? "（主動買較多）" : c.takerRatio < 1 ? "（主動賣較多）" : "（買賣接近）") +
+      "，Taker 分 " + s.takerMag.toFixed(2) + "/2。");
+  else out.push("主動買賣流資料暫缺，Taker 分以 0 分計。");
+  if(isNum(fundingPct))
+    out.push("資金費率 " + fmtPct(fundingPct, 4) + " / 8h" +
+      (fundingPct > 0.03 ? "，多方付費偏高，代表多頭擁擠。" :
+       fundingPct < -0.03 ? "，空方付費偏高，代表空頭擁擠。" : "，尚在常見範圍。"));
+  if(isNum(c.lsRatio))
+    out.push("多空帳戶比 " + c.lsRatio.toFixed(2) +
+      (c.lsRatio >= 3.5 ? "，做多帳戶明顯偏多（極端），反向清算風險上升。" :
+       c.lsRatio <= 0.40 ? "，做空帳戶明顯偏多（極端），軋空風險上升。" :
+       c.lsRatio > 2 ? "，做多帳戶偏多。" : c.lsRatio < 0.67 ? "，做空帳戶偏多。" : "，多空帳戶相對接近。"));
+  if(s.penalty > 0)
+    out.push("擁擠扣分 −" + s.penalty.toFixed(2) + "（資金費率扣 " + s.penaltyFunding.toFixed(2) +
+      "、多空比扣 " + s.penaltyLs.toFixed(2) + "）：同方向部位擁擠，趨勢延續的賠率變差。");
+  if(s.score > 6) out.push("總分 > 6 屬「過熱」區間：訊號雖強，但進場成本與反轉風險都高，不等於應該追價。");
+  else if(s.score >= 4) out.push("總分落在 4–6「趨勢成形」區間：只描述訊號強度，不代表安全或勝率高。");
+  else out.push("總分 < 4「訊號弱」：目前公開指標沒有形成一致方向。");
+  return out;
+}
+async function renderDetail(c, scroll){
+  const s = c.s;
+  const fundingPct = isNum(c.funding) ? c.funding * 100 : null;
+  const el = $("detail");
+  el.classList.remove("hidden");
+  el.innerHTML =
+    "<h2 style='margin-top:0'>" + esc(c.ccy) + " / USDT 永續 <span class='badge " + s.direction + "'>" + DIR_LABEL[s.direction] +
+      "</span> <span class='score'>" + s.score.toFixed(1) + "</span> <span class='muted'>/ 10 · " + esc(s.zone) + "</span></h2>" +
+    (s.flags.length ? "<p>" + s.flags.map((f) => '<span class="flag">' + esc(f) + "</span>").join("") + "</p>" : "") +
+    '<div class="grid">' +
+      statBox("最新價 (USDT)", fmtPrice(c.price)) +
+      statBox("24h 漲跌", fmtPct(c.change24)) +
+      statBox("近 4h 價格變化", fmtPct(c.priceChange4h)) +
+      statBox("OI（USD）", fmtUsd(c.oiUsd)) +
+      statBox("OI 變化 4h / 24h", fmtPct(c.oiChange4h) + " / " + fmtPct(c.oiChange24h)) +
+      statBox("資金費率 / 8h", isNum(fundingPct) ? fmtPct(fundingPct, 4) : "資料暫缺") +
+      statBox("多空帳戶比", isNum(c.lsRatio) ? c.lsRatio.toFixed(2) : "資料暫缺") +
+      statBox("主動買/賣比（4h）", isNum(c.takerRatio) ? c.takerRatio.toFixed(2) : "資料暫缺") +
+      statBox("24h 成交額（近似）", fmtUsd(c.quoteVol)) +
+      statBox("成交量排名", "#" + c.rank + " / " + TOP_N) +
+    "</div>" +
+    "<h3>評分拆解</h3>" +
+    barRow("趨勢動能", s.trendMag, 3, s.trendSigned, false) +
+    barRow("OI 配合度", s.oiMag, 3, s.oiSigned, false) +
+    barRow("主動買賣流", s.takerMag, 2, s.takerSigned, false) +
+    barRow("活躍度", s.activity, 1, 1, false) +
+    barRow("擁擠扣分", s.penalty, 2, -1, true) +
+    "<p class='small'>淨訊號 |" + s.signedSum.toFixed(2) + "| = " + s.net.toFixed(2) +
+      "；總分 = (" + s.net.toFixed(2) + " + " + s.activity.toFixed(2) + " − " + s.penalty.toFixed(2) +
+      ") ÷ 9 × 10 = " + s.score.toFixed(1) + "。紅色長條代表該分項方向偏空，藍色偏多。</p>" +
+    "<h3>為什麼是這個分數</h3><ul class='reasons'>" +
+      reasonsFor(c).map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul>" +
+    '<div class="charts">' +
+      '<div class="chartbox"><h4>價格走勢（1H K 線，近 100 小時）</h4><canvas class="chart" id="priceChart"></canvas><p class="small" id="priceChartNote">載入 K 線中…</p></div>' +
+      '<div class="chartbox"><h4>OI 走勢（USD，每小時，統計檔）</h4><canvas class="chart" id="oiChart"></canvas><p class="small" id="oiChartNote"></p></div>' +
+    "</div>" +
+    '<div id="atrBox"><h3>ATR 參考價位</h3><p class="small">計算中…</p></div>' +
+    '<p style="margin-top:14px"><button type="button" id="toCalc">把現價帶入倉位計算機</button></p>';
+  if(scroll) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  $("toCalc").addEventListener("click", () => {
+    if(isNum(c.price)) $("calcEntry").value = c.price;
+    updateCalc();
+    $("calculator").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  drawOiChart(c);
+  try{
+    const rows = await okxData("/api/v5/market/candles?instId=" + encodeURIComponent(c.instId) + "&bar=1H&limit=100");
+    const candles = rows.map((r) => ({ ts:+r[0], o:+r[1], h:+r[2], l:+r[3], cl:+r[4] }))
+                        .filter((k) => isNum(k.cl)).reverse(); // oldest -> newest
+    drawCandleChart(candles);
+    renderAtr(c, candles);
+  }catch(err){
+    const n = $("priceChartNote"); if(n) n.textContent = "K 線載入失敗（" + (err.message || err) + "），價格圖與 ATR 暫缺。";
+    const a = $("atrBox"); if(a) a.innerHTML = "<h3>ATR 參考價位</h3><p class='small'>K 線資料暫缺，無法計算 ATR。</p>";
+  }
+}
+function statBox(k, v){
+  return '<div class="stat"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + "</div></div>";
+}
+function renderAtr(c, candles){
+  const box = $("atrBox"); if(!box) return;
+  if(candles.length < 15 || !isNum(c.price)){
+    box.innerHTML = "<h3>ATR 參考價位</h3><p class='small'>K 線不足，無法計算 ATR(14)。</p>"; return;
+  }
+  const trs = [];
+  for(let i = 1; i < candles.length; i++){
+    const k = candles[i], prevClose = candles[i - 1].cl;
+    trs.push(Math.max(k.h - k.l, Math.abs(k.h - prevClose), Math.abs(k.l - prevClose)));
+  }
+  const atr = trs.slice(-14).reduce((a, b) => a + b, 0) / 14;
+  const recent = candles.slice(-48);
+  const swingHigh = Math.max.apply(null, recent.map((k) => k.h));
+  const swingLow = Math.min.apply(null, recent.map((k) => k.l));
+  const longRef = c.price - 1.5 * atr, shortRef = c.price + 1.5 * atr;
+  box.innerHTML = "<h3>ATR 參考價位（參考價位，非操作建議）</h3>" +
+    '<div class="grid">' +
+      statBox("ATR(14, 1H)", fmtPrice(atr) + " (" + (atr / c.price * 100).toFixed(2) + "%)") +
+      statBox("多方參考失效位（現價 − 1.5×ATR）", fmtPrice(longRef)) +
+      statBox("空方參考失效位（現價 + 1.5×ATR）", fmtPrice(shortRef)) +
+      statBox("近 48h 區間高 / 低", fmtPrice(swingHigh) + " / " + fmtPrice(swingLow)) +
+    "</div>" +
+    "<p class='small'>ATR 只是衡量近期波動的尺：波動越大，同樣風險%能開的倉位越小。" +
+    "參考失效位不代表價格不會穿越，穿越也不代表趨勢必然反轉；槓桿下請先確認停損距離小於強平距離（見下方計算機警告）。</p>";
+}
+
+/* ---------- canvas charts ---------- */
+function setupCanvas(canvas){
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = Math.max(1, Math.round(w * dpr));
+  canvas.height = Math.max(1, Math.round(h * dpr));
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+function drawCandleChart(candles){
+  const canvas = $("priceChart"), note = $("priceChartNote");
+  if(!canvas) return;
+  if(!candles.length){ if(note) note.textContent = "沒有 K 線資料。"; return; }
+  const { ctx, w, h } = setupCanvas(canvas);
+  const padL = 6, padR = 64, padT = 10, padB = 18;
+  const min = Math.min.apply(null, candles.map((k) => k.l));
+  const max = Math.max.apply(null, candles.map((k) => k.h));
+  const span = (max - min) || 1;
+  const X = (i) => padL + (w - padL - padR) * (candles.length === 1 ? 0.5 : i / (candles.length - 1));
+  const Y = (v) => padT + (h - padT - padB) * (1 - (v - min) / span);
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = "#232d3d"; ctx.fillStyle = "#8b98a9"; ctx.font = "11px ui-monospace,monospace";
+  [min, (min + max) / 2, max].forEach((v) => {
+    ctx.beginPath(); ctx.moveTo(padL, Y(v)); ctx.lineTo(w - padR, Y(v)); ctx.stroke();
+    ctx.fillText(fmtPrice(v), w - padR + 6, Y(v) + 4);
+  });
+  const bw = Math.max(1.5, (w - padL - padR) / candles.length * 0.65);
+  candles.forEach((k, i) => {
+    const up = k.cl >= k.o;
+    ctx.strokeStyle = up ? "#16c784" : "#ea3943";
+    ctx.fillStyle = up ? "#16c784" : "#ea3943";
+    ctx.beginPath(); ctx.moveTo(X(i), Y(k.h)); ctx.lineTo(X(i), Y(k.l)); ctx.stroke();
+    const y1 = Y(Math.max(k.o, k.cl)), y2 = Y(Math.min(k.o, k.cl));
+    ctx.fillRect(X(i) - bw / 2, y1, bw, Math.max(1, y2 - y1));
+  });
+  const first = new Date(candles[0].ts), last = new Date(candles[candles.length - 1].ts);
+  ctx.fillStyle = "#8b98a9";
+  ctx.fillText(first.toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",hour12:false}), padL, h - 4);
+  const lastTxt = last.toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",hour12:false});
+  ctx.fillText(lastTxt, w - padR - ctx.measureText(lastTxt).width, h - 4);
+  if(note) note.textContent = "綠漲紅跌；右側為區間高/中/低價。";
+}
+function drawOiChart(c){
+  const canvas = $("oiChart"), note = $("oiChartNote");
+  if(!canvas) return;
+  const hist = (c.oiHist || []).filter((p) => isNum(p[1]));
+  if(hist.length < 2){
+    if(note) note.textContent = "統計檔尚無此幣的 OI 歷史（資料暫缺）。";
+    return;
+  }
+  const { ctx, w, h } = setupCanvas(canvas);
+  const padL = 6, padR = 64, padT = 10, padB = 18;
+  const vals = hist.map((p) => p[1]);
+  const min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+  const span = (max - min) || 1;
+  const X = (i) => padL + (w - padL - padR) * i / (hist.length - 1);
+  const Y = (v) => padT + (h - padT - padB) * (1 - (v - min) / span);
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = "#232d3d"; ctx.fillStyle = "#8b98a9"; ctx.font = "11px ui-monospace,monospace";
+  [min, (min + max) / 2, max].forEach((v) => {
+    ctx.beginPath(); ctx.moveTo(padL, Y(v)); ctx.lineTo(w - padR, Y(v)); ctx.stroke();
+    ctx.fillText(fmtUsd(v), w - padR + 6, Y(v) + 4);
+  });
+  ctx.beginPath();
+  hist.forEach((p, i) => { if(i === 0) ctx.moveTo(X(i), Y(p[1])); else ctx.lineTo(X(i), Y(p[1])); });
+  ctx.strokeStyle = "#f0b90b"; ctx.lineWidth = 1.8; ctx.stroke(); ctx.lineWidth = 1;
+  ctx.lineTo(X(hist.length - 1), h - padB); ctx.lineTo(X(0), h - padB); ctx.closePath();
+  ctx.fillStyle = "rgba(240,185,11,0.12)"; ctx.fill();
+  const first = new Date(hist[0][0]), last = new Date(hist[hist.length - 1][0]);
+  ctx.fillStyle = "#8b98a9";
+  ctx.fillText(first.toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",hour12:false}), padL, h - 4);
+  const lastTxt = last.toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",hour12:false});
+  ctx.fillText(lastTxt, w - padR - ctx.measureText(lastTxt).width, h - 4);
+  if(note) note.textContent = "共 " + hist.length + " 個小時點；OI 上升代表未平倉部位增加，不必然代表方向。";
+}
+
+/* ---------- position-size calculator ---------- */
+function updateCalc(){
+  const account = parseFloat($("calcAccount").value);
+  const riskPct = parseFloat($("calcRisk").value);
+  const entry = parseFloat($("calcEntry").value);
+  const stop = parseFloat($("calcStop").value);
+  const lev = parseFloat($("calcLev").value);
+  const out = $("calcOut");
+  if(![account, riskPct, entry, stop, lev].every(isNum) || account <= 0 || riskPct <= 0 || entry <= 0 || stop <= 0 || lev < 1){
+    out.innerHTML = '<p class="small">請填入有效的帳戶、風險%、進場價、停損價與槓桿（槓桿至少 1 倍）。</p>'; return;
+  }
+  if(entry === stop){
+    out.innerHTML = '<div class="warnbox"><strong>進場價與停損價相同</strong>，距離為 0，無法計算倉位。</div>'; return;
+  }
+  const side = stop < entry ? "多方（停損在進場下方）" : "空方（停損在進場上方）";
+  const riskAmt = account * riskPct / 100;
+  const dist = Math.abs(entry - stop);
+  const distPct = dist / entry * 100;
+  const qty = riskAmt / dist;
+  const notional = qty * entry;
+  const margin = notional / lev;
+  const liqDistPct = 100 / lev; // rough approximation, ignores maintenance margin
+  let warn = "";
+  if(distPct >= liqDistPct){
+    warn = '<div class="warnbox"><strong>⛔ 停損距離（' + distPct.toFixed(2) + '%）已超過約略強平距離（' +
+      liqDistPct.toFixed(2) + '%，以 1/槓桿粗估）。</strong>價格可能在觸及停損前就被強制平倉，實際虧損可能接近全部保證金。請降低槓桿或縮小倉位——這正是高槓桿最危險的地方。</div>';
+  } else if(distPct >= liqDistPct * 0.8){
+    warn = '<div class="warnbox"><strong>⚠ 停損距離（' + distPct.toFixed(2) + '%）已接近約略強平距離（' +
+      liqDistPct.toFixed(2) + '%）。</strong>實際強平價還受維持保證金、標記價格與手續費影響，可能比粗估更早觸發。</div>';
+  } else {
+    warn = '<div class="okbox">停損距離 ' + distPct.toFixed(2) + '% 小於約略強平距離 ' + liqDistPct.toFixed(2) +
+      '%（1/槓桿粗估，未含維持保證金）。這不代表安全：跳空、滑價與標記價格波動仍可能造成超額虧損。</div>';
+  }
+  if(margin > account)
+    warn += '<div class="warnbox"><strong>所需保證金（約 ' + fmtUsd(margin) + '）超過帳戶資金</strong>，此倉位實際上開不出來；請降低風險%或拉開停損距離重新評估。</div>';
+  out.innerHTML =
+    '<div class="grid">' +
+      statBox("方向（依停損位置）", side) +
+      statBox("單筆風險金額", fmtUsd(riskAmt) + " (" + riskPct + "%)") +
+      statBox("停損距離", fmtPrice(dist) + " (" + distPct.toFixed(2) + "%)") +
+      statBox("數量（幣）", qty.toLocaleString("en-US", { maximumFractionDigits: 6 })) +
+      statBox("名義價值 (USDT)", fmtUsd(notional)) +
+      statBox("約需保證金（名義/槓桿）", fmtUsd(margin)) +
+      statBox("觸及停損時約虧損", fmtUsd(riskAmt) + "（未含費用/滑價）") +
+      statBox("約略強平距離（1/槓桿）", liqDistPct.toFixed(2) + "%") +
+    "</div>" + warn +
+    '<p class="small">公式：數量 = 風險金額 ÷ |進場 − 停損|；名義價值 = 數量 × 進場價。槓桿只影響保證金與強平距離，不會放大「計畫內」的風險金額——前提是停損真的能在該價位成交。</p>';
+}
+
+/* ---------- wiring ---------- */
+$("refreshBtn").addEventListener("click", loadAll);
+$("search").addEventListener("input", renderTable);
+$("dirFilter").addEventListener("change", renderTable);
+$("sortSel").addEventListener("change", (e) => {
+  state.sortKey = e.target.value;
+  state.sortDir = state.sortKey === "rank" ? 1 : -1;
+  renderTable();
+});
+document.querySelectorAll("th.sortable").forEach((th) => {
+  th.addEventListener("click", () => {
+    const key = th.dataset.sort;
+    if(state.sortKey === key) state.sortDir *= -1;
+    else { state.sortKey = key; state.sortDir = key === "rank" ? 1 : -1; }
+    if(["score","rank","change24","oiUsd","oi4","funding","quoteVol"].indexOf(key) !== -1)
+      $("sortSel").value = key;
+    renderTable();
+  });
+});
+$("autoRefresh").addEventListener("change", scheduleAuto);
+["calcAccount","calcRisk","calcEntry","calcStop","calcLev"].forEach((id) =>
+  $(id).addEventListener("input", updateCalc));
+window.addEventListener("resize", () => {
+  if(!state.selected) return;
+  const coin = state.coins.find((c) => c.ccy === state.selected);
+  if(coin) drawOiChart(coin); // price chart redraws on next detail open/refresh
+});
+updateCalc();
+loadAll();
+</script>
+</body>
+</html>
